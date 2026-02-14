@@ -1,0 +1,116 @@
+DROP DATABASE IF EXISTS slicetune;
+
+CREATE DATABASE slicetune;
+USE slicetune;
+
+CREATE TABLE image_files (
+    id VARCHAR(255) PRIMARY KEY,
+    fileName VARCHAR(255) NOT NULL,
+    createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    mimeType VARCHAR(100),
+    filePath VARCHAR(500) NOT NULL,
+    fileSize INT NOT NULL
+);
+
+CREATE TABLE music_files (
+    id VARCHAR(255) PRIMARY KEY,
+    fileName VARCHAR(255) NOT NULL,
+    createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    mimeType VARCHAR(100),
+    filePath VARCHAR(500) NOT NULL,
+    fileSize INT NOT NULL
+);
+
+CREATE TABLE artists (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    imageFileId VARCHAR(255) NULL,
+    createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (imageFileId) REFERENCES image_files(id) ON DELETE SET NULL
+);
+
+CREATE TABLE albums (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    imageFileId VARCHAR(255) NULL,
+    artistId INT NULL,
+    createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (imageFileId) REFERENCES image_files(id) ON DELETE SET NULL,
+    FOREIGN KEY (artistId) REFERENCES artists(id) ON DELETE SET NULL
+);
+
+/*If profile picture gets deleted imageId is set to null*/
+CREATE TABLE users (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(255) NOT NULL,
+    email VARCHAR(100) NOT NULL UNIQUE,
+    pwd VARCHAR(255) NOT NULL,
+    imageFileId VARCHAR(255) NULL,
+    createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (imageFileId) REFERENCES image_files(id) ON DELETE SET NULL
+);
+
+/*if the user or the music file gets deleted, the music deletes itself too*/
+CREATE TABLE musics (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    albumId INT NULL,
+    artistId INT NULL,
+    musicFileId VARCHAR(255) NOT NULL,
+    uploaderId INT NOT NULL,
+    createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (albumId) REFERENCES albums(id) ON DELETE SET NULL,
+    FOREIGN KEY (artistId) REFERENCES artists(id) ON DELETE SET NULL,
+    FOREIGN KEY (musicFileId) REFERENCES music_files(id) ON DELETE CASCADE,
+    FOREIGN KEY (uploaderId) REFERENCES users(id) ON DELETE CASCADE
+);
+
+/*if user gets deleted, the playlist does too*/
+CREATE TABLE playlists (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    ownerId INT NOT NULL,
+    createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (ownerId) REFERENCES users(id) ON DELETE CASCADE
+);
+
+/*if the playlist. or the music in the playlist gets deleted, so does it's place in the playlist*/
+CREATE TABLE playlist_musics (
+    playlistId INT NOT NULL,
+    musicId INT NOT NULL,
+    position INT NOT NULL,
+    addedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (playlistId, musicId),
+    UNIQUE (playlistId, position),
+    FOREIGN KEY (playlistId) REFERENCES playlists(id) ON DELETE CASCADE,
+    FOREIGN KEY (musicId) REFERENCES musics(id) ON DELETE CASCADE
+);
+
+DELIMITER $$
+
+CREATE FUNCTION pwd_encrypt(pwd VARCHAR(100))
+RETURNS VARCHAR(255) DETERMINISTIC
+BEGIN
+    RETURN SHA2(CONCAT(pwd,'poopastinka'),256);
+END $$
+
+/*We check if the email and password match*/
+CREATE FUNCTION login(email VARCHAR(100),pwd VARCHAR(100))
+RETURNS INT DETERMINISTIC
+BEGIN
+    DECLARE userid INT;
+    SET userid = 0;
+    SELECT id INTO userid FROM users WHERE users.email = email AND users.pwd = pwd_encrypt(pwd);
+    RETURN userid;
+END $$
+
+/*Before we insert the user in the users table, we encrypt the password*/
+CREATE TRIGGER insert_user BEFORE INSERT ON users
+FOR EACH ROW
+SET new.pwd = pwd_encrypt(new.pwd); $$
+
+DELIMITER ;
+
+INSERT INTO users (id, username, email, pwd, imageFileId) VALUES
+(null, "test1", "test1@test.com", "test", null),
+(null, "test2", "test2@test.com", "test", null);
